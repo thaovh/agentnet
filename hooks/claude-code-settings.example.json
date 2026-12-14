@@ -1,0 +1,16 @@
+{
+  "_comment": "Merge into .claude/settings.json of the backend repo. Claude Code passes the tool call as JSON on stdin; this hook fires only when the Bash command was the staging deploy script. The pattern is anchored to the start of the command so that `cat`/`git diff` of the script do not count; adjust it to your deploy command. NOTE: PostToolUse fires for failed commands too, so make scripts/deploy-staging.sh itself call hooks/post-deploy.sh on success instead when you need a guarantee. Requires jq.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -r '.tool_input.command // empty' | grep -Eq '^(\\./)?scripts/deploy-staging\\.sh( |$)' && TASK=T1 TO=app,web OPENAPI=docs/api.yaml hooks/post-deploy.sh 'API deployed to staging' || true"
+          }
+        ]
+      }
+    ]
+  }
+}

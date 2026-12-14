@@ -1,0 +1,12 @@
+# User unit: ~/.config/systemd/user/agentd.service  (systemctl --user enable --now agentd)
+[Unit]
+Description=agentnet daemon
+After=network-online.target
+
+[Service]
+ExecStart=%h/bin/agentd run
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

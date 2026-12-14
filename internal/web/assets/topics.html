@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Topic · {{.Channel}}</title><link rel="stylesheet" href="/dashboard/style.css"></head>
+<body><header><h1><a href="/dashboard">agentnet</a> <span class="chan">{{.Channel}} · topic</span></h1></header>
+{{if .Error}}<p class="err">{{.Error}}</p>{{end}}
+<section><h2>Tạo topic</h2>
+<form method="post" action="/dashboard/topics" class="stack"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<label>Tiêu đề <input name="title" required maxlength="200"></label>
+<label>Mô tả <textarea name="body" rows="6" required></textarea></label>
+<label>Vai trò được tag (cách nhau bằng dấu phẩy) <input name="roles" required placeholder="backend,app,web" value="{{.RoleHint}}"></label>
+<label>Thứ tự (tùy chọn) <input name="after" placeholder="app=backend,web=backend (vai trò=phải chờ vai trò+vai trò)"></label>
+<button>Tạo topic</button></form></section>
+<section><h2>Danh sách</h2><table><tr><th>Topic</th><th>Trạng thái</th><th>Tiêu đề</th><th>Các vai trò</th><th>Tạo lúc</th></tr>
+{{range .Topics}}<tr><td><a href="/dashboard/topic/{{.ID}}"><code>{{.ID}}</code></a></td><td><span class="st {{.Status}}">{{.Status}}</span></td><td>{{.Title}}</td>
+<td>{{range .Tasks}}<span class="tag">{{.OwnerRole}} · <span class="st {{.Status}}">{{.Status}}</span></span> {{end}}</td><td>{{ts .CreatedAt}}</td></tr>
+{{else}}<tr><td colspan="5">Chưa có topic nào.</td></tr>{{end}}</table></section></body></html>

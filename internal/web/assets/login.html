@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>agentnet · đăng nhập</title><link rel="stylesheet" href="/dashboard/style.css"></head>
+<body class="login"><form method="post" action="/dashboard/login" class="card">
+<h1>agentnet</h1>
+{{if .}}{{if .Error}}<p class="err">{{.Error}}</p>{{end}}{{end}}
+<label>Token quản trị<input type="password" name="token" autocomplete="off" required autofocus></label>
+<button type="submit">Đăng nhập</button></form></body></html>

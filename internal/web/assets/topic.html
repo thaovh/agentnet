@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.T.Title}} · {{.Channel}}</title><link rel="stylesheet" href="/dashboard/style.css"></head>
+<body><header><h1><a href="/dashboard">agentnet</a> / <a href="/dashboard/topics">topic</a> <span class="chan">{{.T.ID}}</span></h1>
+<a href="/dashboard/topic/{{.T.ID}}">Tải lại</a></header>
+{{if .Error}}<p class="err">{{.Error}}</p>{{end}}
+<section><h2>{{.T.Title}} <span class="st {{.T.Status}}">{{.T.Status}}</span></h2><pre class="brief">{{.T.Body}}</pre></section>
+<section><h2>Việc</h2><table><tr><th>ID</th><th>Vai trò</th><th>Trạng thái</th><th>Phụ thuộc</th><th>Ghi chú</th></tr>
+{{range .T.Tasks}}<tr><td><b>{{.ID}}</b></td><td>{{.OwnerRole}}</td><td><span class="st {{.Status}}">{{.Status}}</span>{{if eq .Status "waiting"}} <span class="warn">chờ bạn trả lời</span>{{end}}</td>
+<td>{{join .DependsOn}}</td><td>{{.Note}}{{if .Ref}} <code>{{.Ref.Commit}} {{.Ref.Openapi}}</code>{{end}}</td></tr>{{end}}</table></section>
+<section><h2>Luồng trao đổi</h2><table><tr><th>Giờ</th><th>Từ</th><th>Loại</th><th>Nội dung</th></tr>
+{{range .T.Thread}}<tr class="{{if eq .Type "topic_ask"}}ask{{end}}"><td>{{ts .At}}</td><td>{{.From}}</td><td>{{.Type}}</td><td class="pre">{{.Body}}</td></tr>
+{{else}}<tr><td colspan="4">Chưa có trao đổi.</td></tr>{{end}}</table></section>
+{{if eq .T.Status "open"}}<section><h2>Trả lời</h2>
+<form method="post" action="/dashboard/topic/{{.T.ID}}/reply" class="stack"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<label>Nội dung <textarea name="body" rows="5" required></textarea></label>
+<label>Gửi tới (để trống: các vai trò đang chờ) <input name="to" placeholder="backend"></label>
+<label><input type="checkbox" name="approve" value="deploy_production"> Duyệt deploy production cho đúng một vai trò ở ô trên, một lần</label>
+<button>Gửi</button></form>
+<form method="post" action="/dashboard/topic/{{.T.ID}}/close" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="danger">Đóng topic</button></form></section>{{end}}
+</body></html>

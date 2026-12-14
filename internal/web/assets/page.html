@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>agentnet · {{.Channel}}</title><link rel="stylesheet" href="/dashboard/style.css"></head>
+<body><header><h1>agentnet <span class="chan">{{.Channel}}</span></h1>
+<a href="/dashboard/topics">Topic</a>
+<span id="live" class="pill off">đang kết nối…</span>
+<form method="post" action="/dashboard/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Đăng xuất</button></form></header>
+<main id="main">Đang tải…</main><script src="/dashboard/app.js"></script></body></html>

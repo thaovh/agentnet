@@ -1,0 +1,23 @@
+:root{font-family:system-ui,sans-serif;color:#1c2330;background:#f5f6f8}
+body{margin:0;padding:0 24px 48px}
+header{display:flex;gap:16px;align-items:center;padding:16px 0}
+header h1{font-size:20px;margin:0;flex:1}.chan{color:#566;font-weight:400}
+h2{font-size:15px;margin:24px 0 8px}
+table{border-collapse:collapse;width:100%;background:#fff;border:1px solid #dde}
+th,td{padding:6px 10px;text-align:left;border-bottom:1px solid #eef;font-size:13px;vertical-align:top}
+th{background:#f0f2f6;font-weight:600}
+tr.stuck td{background:#fff4f2}
+.pill{padding:2px 8px;border-radius:10px;font-size:12px}.on{background:#d9f2e1;color:#0a5a2a}.off{background:#eee;color:#555}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%}.dot.on{background:#2a9d57}.dot.off{background:#aaa}
+.st{padding:1px 6px;border-radius:4px;font-size:12px;background:#eef}.st.done{background:#d9f2e1}.st.failed{background:#fbd5d0}
+.st.ready{background:#fff0c2}.st.in_progress{background:#d6e6ff}.st.blocked{background:#e6e6ea}
+.tag{background:#eef;padding:1px 6px;border-radius:4px;font-size:12px}.warn{color:#b3261e;font-size:12px}
+.alerts{background:#fff4f2;border:1px solid #f1b9b2;padding:4px 16px;border-radius:6px}
+button{font:inherit;font-size:12px;padding:3px 8px;cursor:pointer}.danger{color:#b3261e}
+form.inline{display:flex;gap:4px}code{font-size:12px;word-break:break-all}
+body.login{display:grid;place-items:center;min-height:100vh}.card{background:#fff;padding:32px;border-radius:8px;display:grid;gap:12px;min-width:300px;border:1px solid #dde}
+.card input{width:100%;box-sizing:border-box;padding:8px}.err{color:#b3261e}
+.st.waiting{background:#ffe0b3}.st.open{background:#d6e6ff}.st.closed{background:#e6e6ea}
+.stack{display:grid;gap:10px;max-width:640px}.stack label{display:grid;gap:4px;font-size:13px}.stack input,.stack textarea{padding:6px;font:inherit}
+.brief,td.pre{white-space:pre-wrap;word-break:break-word;font:inherit}.brief{background:#fff;border:1px solid #dde;padding:12px}
+tr.ask td{background:#fff8e6}header a{color:inherit}

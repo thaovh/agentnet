@@ -1,0 +1,15 @@
+[server]
+listen = ":8443"
+tls_cert = "/etc/agentnet/cert.pem"
+tls_key = "/etc/agentnet/key.pem"
+# trusted_proxies = ["10.0.0.0/8"]   # only when a reverse proxy sits in front
+db_path = "/var/lib/agentnet/relay.db"
+
+[limits]
+max_hops = 6
+max_asks_per_task = 10
+ask_timeout_sec = 600
+messages_per_minute = 30
+notify_ttl_days = 7
+redeliver_after_sec = 30
+ready_stale_min = 30

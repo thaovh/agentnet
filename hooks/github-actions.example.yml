@@ -1,0 +1,20 @@
+# .github/workflows/deploy-staging.yml (excerpt): notify the channel after deploy.
+# Needs repository secrets RELAY_URL and RELAY_MACHINE_TOKEN (token of the "backend" machine).
+name: deploy-staging
+on:
+  push:
+    branches: [main]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/deploy-staging.sh        # your deploy
+      - name: Tell the channel
+        env:
+          RELAY_URL: ${{ secrets.RELAY_URL }}
+          RELAY_MACHINE_TOKEN: ${{ secrets.RELAY_MACHINE_TOKEN }}
+        run: |
+          go install agentnet/cmd/relayctl@latest   # or download a release binary
+          TASK=T1 TO=app,web OPENAPI=docs/api.yaml COMMIT="$GITHUB_SHA" \
+            hooks/post-deploy.sh "API deployed to staging"
