@@ -35,10 +35,11 @@ type sessState struct {
 }
 
 type Daemon struct {
-	Cfg  config.Agentd
-	Home string
-	db   *sql.DB
-	log  *log.Logger
+	Cfg     config.Agentd
+	Home    string
+	db      *sql.DB
+	log     *log.Logger
+	logFile *os.File
 
 	// taskList asks the relay for the board; tests may replace it.
 	taskList func(context.Context) ([]protocol.Task, error)
@@ -81,8 +82,10 @@ func New(home string, cfg config.Agentd) (*Daemon, error) {
 	var w io.Writer = os.Stderr
 	if err == nil {
 		w = io.MultiWriter(os.Stderr, lf)
+	} else {
+		lf = nil
 	}
-	d := &Daemon{Cfg: cfg, Home: home, db: db, log: log.New(w, "agentd: ", log.LstdFlags),
+	d := &Daemon{Cfg: cfg, Home: home, db: db, logFile: lf, log: log.New(w, "agentd: ", log.LstdFlags),
 		reqs: map[string]*pending{}, waiters: map[string]chan askResult{}, sess: map[string]*sessState{}, kicks: map[string]chan struct{}{}}
 	d.Run = runner.Run
 	hasInbox := false
@@ -99,7 +102,14 @@ func New(home string, cfg config.Agentd) (*Daemon, error) {
 	return d, nil
 }
 
-func (d *Daemon) Close() { d.db.Close() }
+// Close releases the database and the log file. Windows cannot delete a directory
+// that still holds an open file.
+func (d *Daemon) Close() {
+	d.db.Close()
+	if d.logFile != nil {
+		d.logFile.Close()
+	}
+}
 
 // Serve runs until ctx ends or the relay permanently refuses us.
 func (d *Daemon) Serve(ctx context.Context) error {
