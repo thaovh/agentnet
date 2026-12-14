@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -39,6 +40,9 @@ func TestMain(m *testing.M) {
 	}
 	root := filepath.Dir(strings.TrimSpace(string(out)))
 	build := func(pkg, name string) string {
+		if runtime.GOOS == "windows" {
+			name += ".exe" // Windows will not run a file without an extension
+		}
 		p := filepath.Join(dir, name)
 		cmd := exec.Command("go", "build", "-o", p, pkg)
 		cmd.Dir = root
