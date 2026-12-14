@@ -352,7 +352,7 @@ func (h *Hub) emitBrief(channelID string, t protocol.Task, machineIDs []string) 
 	}
 	body := b.String()
 	if len(body) > protocol.MaxBody {
-		body = body[:protocol.MaxBody]
+		body = protocol.TruncateUTF8(body, protocol.MaxBody)
 	}
 	exp := time.Now().Add(time.Duration(h.Lim.Limits.NotifyTTLDays) * 24 * time.Hour).Unix()
 	env, err := h.St.AddMessage(store.NewMsg{Env: protocol.Envelope{Channel: channelID, From: protocol.AdminRole, To: []string{t.OwnerRole},

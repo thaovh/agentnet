@@ -3,7 +3,9 @@ package protocol
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestEnvelopeRoundTrip(t *testing.T) {
@@ -89,5 +91,18 @@ func TestFindSecret(t *testing.T) {
 		if ok, _ := FindSecret(s); ok {
 			t.Errorf("false positive %q", s)
 		}
+	}
+}
+
+func TestTruncateUTF8NeverSplitsACharacter(t *testing.T) {
+	s := strings.Repeat("việt", 100) // multi-byte characters
+	for n := 0; n < len(s); n += 7 {
+		got := TruncateUTF8(s, n)
+		if len(got) > n || !utf8.ValidString(got) {
+			t.Fatalf("n=%d: len %d valid=%v", n, len(got), utf8.ValidString(got))
+		}
+	}
+	if TruncateUTF8("abc", 10) != "abc" {
+		t.Fatal("short strings are untouched")
 	}
 }

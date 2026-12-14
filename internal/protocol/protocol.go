@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -247,6 +248,17 @@ func FindSecret(s string) (bool, string) {
 
 // ScrubEnvelope returns a copy that is safe to forward to another machine.
 func (e Envelope) Scrub() Envelope { return e } // Envelope has no session-id field by construction.
+
+// TruncateUTF8 cuts s to at most n bytes without splitting a character.
+func TruncateUTF8(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
 
 const maxRefField = 512
 

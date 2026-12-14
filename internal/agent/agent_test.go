@@ -174,33 +174,79 @@ func gitCfg(d *Daemon) {
 	d.Cfg.Runner.ProductionDeploy = "./scripts/deploy-production.sh"
 }
 
+func ready(task string) protocol.Envelope {
+	return protocol.Envelope{ID: "r-" + task, From: protocol.RelayRole, Type: protocol.TypeTaskReady, Task: task}
+}
+
 func TestWorkToolsOnlyWhileTheRoleHasActiveWork(t *testing.T) {
 	d := newTestDaemon(t, "backend")
 	gitCfg(d)
 	has := func(tools []string, x string) bool { return contains(tools, x) }
 	push := "Bash(git push origin agent/backend/*)"
 	ctx := context.Background()
+	batch := []protocol.Envelope{ready("T1")}
 	tasks := []protocol.Task{{ID: "T1", OwnerRole: "backend", Status: protocol.StatusBlocked}}
 	d.taskList = func(context.Context) ([]protocol.Task, error) { return tasks, nil }
-	if got := d.toolsFor(ctx, nil); has(got, push) || !has(got, "Bash(git commit *)") || !has(got, "mcp__agentnet") {
+	if got := d.toolsFor(ctx, batch); has(got, push) || !has(got, "Bash(git commit *)") || !has(got, "mcp__agentnet") {
 		t.Fatalf("blocked task: %v", got)
 	}
 	tasks = []protocol.Task{{ID: "T1", OwnerRole: "app", Status: protocol.StatusInProgress}}
-	if got := d.toolsFor(ctx, nil); has(got, push) {
+	if got := d.toolsFor(ctx, batch); has(got, push) {
 		t.Fatalf("another role's task must not unlock push: %v", got)
 	}
 	tasks = []protocol.Task{{ID: "T1", OwnerRole: "backend", Status: protocol.StatusWaiting}}
-	if got := d.toolsFor(ctx, nil); has(got, push) {
+	if got := d.toolsFor(ctx, batch); has(got, push) {
 		t.Fatalf("a waiting task must not unlock push: %v", got)
 	}
 	tasks = []protocol.Task{{ID: "T1", OwnerRole: "backend", Status: protocol.StatusInProgress}}
-	if got := d.toolsFor(ctx, nil); !has(got, push) || !has(got, "Bash(./scripts/deploy-staging.sh)") {
+	if got := d.toolsFor(ctx, batch); !has(got, push) || !has(got, "Bash(./scripts/deploy-staging.sh)") {
 		t.Fatalf("an in-progress task must unlock the work tools: %v", got)
+	}
+	// the same open task gives nothing to a run that handles another machine's message
+	ask := protocol.Envelope{ID: "a1", From: "app", Type: protocol.TypeAsk}
+	if got := d.toolsFor(ctx, []protocol.Envelope{ask}); has(got, push) {
+		t.Fatalf("a message from another machine ran with push while a task was open: %v", got)
+	}
+	if got := d.toolsFor(ctx, []protocol.Envelope{ready("T1"), ask}); has(got, push) {
+		t.Fatalf("one untrusted message in the batch must take the work tools away: %v", got)
 	}
 	// relay unreachable: fail closed
 	d.taskList = func(context.Context) ([]protocol.Task, error) { return nil, errors.New("offline") }
-	if got := d.toolsFor(ctx, nil); has(got, push) {
+	if got := d.toolsFor(ctx, batch); has(got, push) {
 		t.Fatalf("offline relay must not unlock push: %v", got)
+	}
+}
+
+func TestBatchesAreSplitByTrustLevel(t *testing.T) {
+	admin := protocol.Envelope{ID: "ad", From: protocol.AdminRole, Type: protocol.TypeAdmin}
+	appr := protocol.Envelope{ID: "ap", From: protocol.AdminRole, Type: protocol.TypeAdmin, Approve: protocol.ApproveDeployProduction}
+	n1 := protocol.Envelope{ID: "n1", From: "app", Type: protocol.TypeNotify}
+	n2 := protocol.Envelope{ID: "n2", From: "web", Type: protocol.TypeAsk}
+	ids := func(es []protocol.Envelope) string {
+		var s []string
+		for _, e := range es {
+			s = append(s, e.ID)
+		}
+		return strings.Join(s, ",")
+	}
+	for _, c := range []struct {
+		in   []protocol.Envelope
+		want string
+	}{
+		{[]protocol.Envelope{n1, n2, ready("T1"), admin}, "n1,n2"},
+		{[]protocol.Envelope{ready("T1"), admin, n1}, "r-T1,ad"},
+		{[]protocol.Envelope{appr, ready("T1"), admin}, "ap"},
+		{[]protocol.Envelope{n1, appr}, "n1"},
+		{[]protocol.Envelope{admin, appr}, "ad"},
+	} {
+		if got := ids(firstLane(c.in)); got != c.want {
+			t.Errorf("firstLane(%s) = %s, want %s", ids(c.in), got, c.want)
+		}
+	}
+	// whatever a machine puts in its own envelope, it stays in the narrow lane
+	forged := protocol.Envelope{ID: "f", From: "app", Type: protocol.TypeAdmin, Approve: protocol.ApproveDeployProduction}
+	if laneOf(forged) != laneNarrow || laneOf(protocol.Envelope{From: "app", Type: protocol.TypeTaskReady}) != laneNarrow {
+		t.Fatal("a machine must not reach a trusted lane")
 	}
 }
 
@@ -212,6 +258,13 @@ func TestProductionDeployNeedsAnAdminApprovalInThisBatch(t *testing.T) {
 	approval := protocol.Envelope{From: protocol.AdminRole, Type: protocol.TypeAdmin, Approve: protocol.ApproveDeployProduction}
 	if got := d.toolsFor(ctx, []protocol.Envelope{approval}); !contains(got, prod) {
 		t.Fatalf("approval must unlock the production script: %v", got)
+	}
+	// an approval counts only when it is the whole run
+	if got := d.toolsFor(ctx, []protocol.Envelope{approval, {From: "app", Type: protocol.TypeNotify}}); contains(got, prod) {
+		t.Fatalf("a message from another machine shared a run with an approval: %v", got)
+	}
+	if got := d.toolsFor(ctx, []protocol.Envelope{approval, ready("T1")}); contains(got, prod) {
+		t.Fatalf("an approval must run alone: %v", got)
 	}
 	if got := d.toolsFor(ctx, nil); contains(got, prod) {
 		t.Fatalf("no approval, no production script: %v", got)

@@ -39,6 +39,7 @@ func (d *Daemon) processSession(ctx context.Context, name string) {
 		if err != nil || len(envs) == 0 {
 			return
 		}
+		envs = firstLane(envs) // one trust level per run; the rest stays queued for the next run
 		if max := d.Cfg.Runner.MaxWakesPerHour; max > 0 && d.wakesLastHour() >= max {
 			d.setStatus(name, "throttled", fmt.Sprintf("hit %d wake-ups per hour", max))
 			d.log.Printf("session %s throttled: %d wake-ups in the last hour (limit %d); %d message(s) waiting", name, d.wakesLastHour(), max, len(envs))
@@ -94,7 +95,7 @@ func (d *Daemon) wake(ctx context.Context, name string, envs []protocol.Envelope
 	allowed := d.toolsFor(ctx, envs)
 	opts := runner.Opts{
 		Bin: d.Cfg.Runner.ClaudeBin, Workdir: d.Cfg.Runner.Workdir, SessionID: d.sessionID(name),
-		Prompt: BuildPrompt(d.Cfg.Machine.Channel, envs), AllowedTools: allowed, DeniedTools: d.Cfg.Runner.DeniedTools, MCPConfig: mcp,
+		Prompt: BuildPrompt(d.Cfg.Machine.Channel, envs) + d.retryNotice(name, envs), AllowedTools: allowed, DeniedTools: d.Cfg.Runner.DeniedTools, MCPConfig: mcp,
 		SystemPrompt: SystemPrompt(d.Cfg.Machine.Role, d.Cfg.Machine.Channel, name), MaxBudgetUSD: d.Cfg.Runner.MaxBudgetUSD,
 		Timeout: time.Duration(d.Cfg.Runner.TimeoutMin) * time.Minute, PassEnv: d.Cfg.Runner.PassEnv,
 	}
@@ -118,6 +119,38 @@ func (d *Daemon) wake(ctx context.Context, name string, envs []protocol.Envelope
 	return res, err
 }
 
+const (
+	laneNarrow  = iota // messages from other machines: data only
+	laneWork           // relay task_ready and admin messages: the work tools may be added
+	laneApprove        // an admin message carrying an approval: runs alone
+)
+
+func laneOf(e protocol.Envelope) int {
+	switch {
+	case e.From == protocol.AdminRole && e.Type == protocol.TypeAdmin && e.Approve != "":
+		return laneApprove
+	case e.From == protocol.AdminRole && e.Type == protocol.TypeAdmin,
+		e.From == protocol.RelayRole && e.Type == protocol.TypeTaskReady:
+		return laneWork
+	}
+	return laneNarrow
+}
+
+// firstLane keeps the leading messages that share the trust level of the first
+// one. An approval always runs alone. This stops a message from another machine
+// from riding on the permissions that a task or an approval earned for a run.
+func firstLane(envs []protocol.Envelope) []protocol.Envelope {
+	l := laneOf(envs[0])
+	if l == laneApprove {
+		return envs[:1]
+	}
+	n := 1
+	for n < len(envs) && laneOf(envs[n]) == l {
+		n++
+	}
+	return envs[:n]
+}
+
 // toolsFor builds the tool list of one run. The base list is always there. The
 // work tools (push, pull requests, staging deploy) are added only while this
 // role has a task that is ready or in progress, so a wake-up that only answers a
@@ -129,13 +162,16 @@ func (d *Daemon) toolsFor(ctx context.Context, envs []protocol.Envelope) []strin
 	if !contains(allowed, "mcp__agentnet") {
 		allowed = append(allowed, "mcp__agentnet")
 	}
-	approved := false
+	// Even if a mixed batch ever got here, one untrusted message takes the extras away,
+	// and an approval counts only when it is the whole batch.
+	trusted := len(envs) > 0
 	for _, e := range envs {
-		if e.From == protocol.AdminRole && e.Type == protocol.TypeAdmin && e.Approve == protocol.ApproveDeployProduction {
-			approved = true
+		if laneOf(e) == laneNarrow {
+			trusted = false
 		}
 	}
-	if len(d.Cfg.Runner.WorkTools) > 0 && d.hasActiveTask(ctx) {
+	approved := len(envs) == 1 && envs[0].Approve == protocol.ApproveDeployProduction && laneOf(envs[0]) == laneApprove
+	if trusted && len(d.Cfg.Runner.WorkTools) > 0 && d.hasActiveTask(ctx) {
 		allowed = append(allowed, d.Cfg.Runner.WorkTools...)
 	}
 	if approved && d.Cfg.Runner.ProductionDeploy != "" {
@@ -170,6 +206,17 @@ func (d *Daemon) hasActiveTask(ctx context.Context) bool {
 		}
 	}
 	return false
+}
+
+// retryNotice warns the agent that an earlier run on these messages failed part
+// way, so it checks what is already done instead of repeating it.
+func (d *Daemon) retryNotice(name string, envs []protocol.Envelope) string {
+	for _, e := range envs {
+		if d.attempts(name, e.ID) > 0 {
+			return "Lưu ý: lượt chạy trước với các tin này đã lỗi giữa chừng. Kiểm tra trạng thái hiện tại (git log, git status, task_list) và chỉ làm phần còn thiếu, đừng làm lại việc đã xong.\n"
+		}
+	}
+	return ""
 }
 
 func contains(s []string, x string) bool {
@@ -220,7 +267,7 @@ func BuildPrompt(channel string, envs []protocol.Envelope) string {
 		}
 		body := e.Body
 		if len(body) > protocol.MaxBody {
-			body = body[:protocol.MaxBody] + "\n[… nội dung đã bị cắt vì dài hơn 16 KB]"
+			body = protocol.TruncateUTF8(body, protocol.MaxBody) + "\n[… nội dung đã bị cắt vì dài hơn 16 KB]"
 		}
 		fmt.Fprintf(&b, "<channel-message id=%q from=%q type=%q task=%q hops=\"%d\" sent=%q>\n", esc(e.ID), esc(e.From), esc(e.Type), esc(e.Task), e.Hops,
 			time.Unix(e.Sent, 0).UTC().Format(time.RFC3339))
@@ -252,7 +299,7 @@ func adminBlock(e protocol.Envelope) string {
 	var b strings.Builder
 	body := e.Body
 	if len(body) > protocol.MaxBody {
-		body = body[:protocol.MaxBody] + "\n[… nội dung đã bị cắt vì dài hơn 16 KB]"
+		body = protocol.TruncateUTF8(body, protocol.MaxBody) + "\n[… nội dung đã bị cắt vì dài hơn 16 KB]"
 	}
 	fmt.Fprintf(&b, "<admin-message id=%q topic=%q task=%q sent=%q>\n", esc(e.ID), esc(e.Topic), esc(e.Task), time.Unix(e.Sent, 0).UTC().Format(time.RFC3339))
 	b.WriteString(escBody(body))

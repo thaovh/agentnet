@@ -374,7 +374,7 @@ func (h *Hub) MachineTaskUpdate(m *store.Machine, id, status, note string, ref *
 		return nil, perr(protocol.ErrBadTransition, "%v", err)
 	}
 	if len(note) > protocol.MaxBody {
-		note = note[:protocol.MaxBody]
+		note = protocol.TruncateUTF8(note, protocol.MaxBody)
 	}
 	if bad, _ := protocol.FindSecret(note); bad {
 		return nil, perr(protocol.ErrSecret, "note looks like it contains a secret")

@@ -385,6 +385,9 @@ func (d *Daemon) rpcSend(ctx context.Context, typ string, p sendParams, body str
 	return map[string]any{"message_id": r.MessageID}, nil
 }
 
+// offlineAskSec caps how long a blocking ask waits for a role that is offline.
+const offlineAskSec = 60
+
 func (d *Daemon) rpcAsk(ctx context.Context, p sendParams) (any, *localrpc.RPCError) {
 	q := p.Question
 	if q == "" {
@@ -402,6 +405,17 @@ func (d *Daemon) rpcAsk(ctx context.Context, p sendParams) (any, *localrpc.RPCEr
 	}
 	if timeout > 3600 {
 		timeout = 3600
+	}
+	// A role with no machine online may come back, so the ask is still sent, but the
+	// caller is not held for the full timeout: it waits at most offlineAskSec.
+	if role, _, err := protocol.ParseAddress(p.To[0]); err == nil && timeout > offlineAskSec {
+		if pr, err := d.request(ctx, protocol.Frame{Type: "peers"}, nil); err == nil && pr.Type == "peers_result" {
+			for _, pe := range pr.Peers {
+				if pe.Role == role && !pe.Online {
+					timeout = offlineAskSec
+				}
+			}
+		}
 	}
 	f := protocol.Frame{Type: "send", ClientMsgID: randID(), To: p.To, MsgType: protocol.TypeAsk, Body: q, Task: p.Task, Hops: p.Hops, TimeoutSec: timeout}
 	wait := make(chan askResult, 1)
